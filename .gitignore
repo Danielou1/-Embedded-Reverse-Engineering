@@ -1,0 +1,5 @@
+*.bin
+*.svd
+*.tex
+*.rep/
+*.gpr
