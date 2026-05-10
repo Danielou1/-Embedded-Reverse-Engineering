@@ -9,13 +9,15 @@ Reverse engineering of a directional ultrasonic speaker system based on the STM3
 Through Ghidra analysis of the firmware, we have established the following technical hypotheses regarding the signal processing chain:
 
 *   **Carrier Generation (TIM4):**
-    *   `TIM4` is likely configured as the main PWM generator.
-    *   Frequency analysis suggests a **40 kHz** carrier wave, calculated from a bus clock of 84 MHz (PSC=20, ARR=99).
-    *   Output pins identified: **PD13, PD14, and PD15**, which likely drive the L298N H-Bridge for the transducer matrix.
+    *   `TIM4` is likely configured as the main PWM generator (40 kHz).
 
-*   **Modulation Control (TIM7):**
-    *   `TIM7` appears to function as a software-controlled metronome/interrupt source.
-    *   It manages the duration of ultrasonic bursts by enabling/disabling the `TIM4` counter (`CEN` bit) through its interrupt handler.
+*   **Modulation Engine (TIM2 & PRNG):**
+    *   `TIM2` ISR acts as a complex modulation engine with three distinct modes: Fixed-pulse, Random-noise (using a discovered LCG-based PRNG), and Wavetable synthesis.
+    *   The **PRNG (get_pseudo_random_uint)** uses a 64-bit LCG algorithm to vary signal characteristics.
+    *   **Wavetable mode** suggests the capability to stream complex audio data via the ultrasonic carrier.
+
+*   **Timing Control (TIM7):**
+    *   `TIM7` coordinates the overall burst duration of the ultrasonic transmissions.
 
 ### Documentation Strategy
 *   **Ghidra Server:** Live collaboration and detailed code comments are managed on the shared Ghidra project.

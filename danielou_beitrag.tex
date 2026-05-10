@@ -1,0 +1,43 @@
+\section{Mein Beitrag}
+In diesem Abschnitt wird die technische Analyse der Firmware für das STM32F407-basierte Ultraschall-Richtlautsprecher-System beschrieben. Der Fokus liegt auf der Rekonstruktion der Signalverarbeitungskette, die für die Erzeugung der 40\,kHz-Trägerwelle und die Modulation des Audiosignals verantwortlich ist.
+
+\subsection{Methodik der Analyse}
+Die systematische Untersuchung der Firmware erfolgte in drei Phasen, um eine verlässliche Datenbasis für die Dekompilierung zu schaffen:
+
+\subsubsection{Phase 1: Laden und Orientierung in Ghidra}
+Das Firmware-Binary \texttt{reverseengevalboardstartstate.bin} wurde als \textit{Raw Binary} in Ghidra geladen. Da keine Metainformationen (wie bei einer ELF-Datei) vorlagen, wurden folgende Beobachtungen gemacht:
+
+\begin{itemize}
+    \item \textbf{Basisadresse}: Die Datei wurde standardmäßig bei Adresse \texttt{0x00000000} geladen. Durch die Analyse der ersten Datenwörter (Pointers) im Listing konnte jedoch festgestellt werden, dass interne Referenzen auf den Bereich \texttt{0x08000000} zeigen, was der physikalischen Flash-Adresse des STM32F4 entspricht.
+    \item \textbf{Einsprungpunkt (Reset Vector)}: An Offset \texttt{0x04} wurde der Wert \texttt{0x08000c6d} identifiziert. Ghidra interpretierte das gesetzte LSB (Least Significant Bit) korrekt als Indikator für den \textit{Thumb-Mode} und startete die Dekompilierung an der entsprechenden Instruktionsadresse.
+\end{itemize}
+
+\subsubsection{Phase 2: Hardware-Kontext durch SVD-Import}
+Ein zentraler Schritt, um die Hardware-Interaktion zu verstehen, war der Import der \texttt{STM32F407.svd} Datei. Da die Firmware direkt auf Hardware-Register zugreift (Memory-Mapped I/O), wären diese Zugriffe ohne SVD-Mapping lediglich als anonyme Zeigeroperationen auf Adressen wie \texttt{0x40001000} (Timer 6) erschienen. Durch das Plugin wurden diese Adressen automatisch als Strukturen (\texttt{TIM6\_register}) benannt, was die Analyse der Register \texttt{ARR} und \texttt{PSC} erst ermöglichte.
+
+
+\subsubsection{Phase 4: Analyse des PRNG und der Modulations-Engine}
+In der weiteren Untersuchung wurde die Funktion \texttt{FUN_08003f48} als Pseudo-Zufallszahlengenerator (PRNG) identifiziert. Die Verwendung der Konstanten \texttt{0x4C957F2D} und \texttt{0x5851F42D} deutet stark auf einen Linear Congruential Generator (LCG) hin, der vermutlich zur Signalvariation genutzt wird.
+
+Darüber hinaus wurde in \texttt{FUN_08000adc} die zentrale Modulations-Engine lokalisiert, die als Interrupt-Service-Routine (ISR) für den TIM2 fungiert.
+
+\subsection{Ergebnisse und funktionale Interpretation}
+Basierend auf der systematischen Untersuchung der Firmware-Strukturen lassen sich folgende Hypothesen zur Hardware-Ansteuerung aufstellen:
+
+\begin{itemize}
+    \item \textbf{TIM4 (Vermutete PWM-Erzeugung für Ultraschall-Träger)}: \\
+    Die Struktur der Funktion \texttt{FUN_080003f4} legt nahe, dass diese für die Konfiguration eines PWM-Signals am TIM4 vorgesehen ist. Die Registerberechnungen erlauben die begründete Annahme einer 40\,kHz-Trägerfrequenz.
+
+    \item \textbf{Modulations-Modi (TIM2 ISR)}: \\
+    Die Analyse von \texttt{FUN_08000adc} lässt auf eine Zustandsmaschine mit drei verschiedenen Betriebsmodi schließen, welche den Duty-Cycle des TIM4-Trägers in Echtzeit manipulieren:
+    \begin{enumerate}
+        \item \textit{Modus 1 (Rechteck-Modulation):} Vermutlich eine einfache Ein/Aus-Tastung des Signals.
+        \item \textit{Modus 2 (Rausch-Modulation):} Integration des PRNG zur Erzeugung eines stochastischen Signals, möglicherweise zur Reduktion von Interferenzen.
+        \item \textit{Modus 3 (Wavetable-Synthese):} Der komplexeste Modus, bei dem vermutlich Wellenform-Daten aus einem Speicherbereich (\texttt{DAT_2000076c}) gestreamt werden. Dies deutet auf die Fähigkeit hin, komplexe Audiosignale über die Ultraschall-Trägerwelle zu übertragen.
+    \end{enumerate}
+
+    \item \textbf{TIM7 (Hypothetischer Modulations-Controller)}: \\
+    Die aktive Nutzung von TIM7 als Interrupt-Quelle in \texttt{FUN_080019b0} deutet auf eine Rolle als zeitlicher Koordinator hin, der die Gesamtdauer der Sende-Bursts steuern könnte.
+\end{itemize}
+
+Das Reverse Engineering führt zu der Schlussfolgerung, dass die Firmware ein hochentwickeltes System zur Echtzeit-Signalverarbeitung darstellt. Die Kombination aus einem stabilen 40\,kHz-Träger (TIM4) und einer flexiblen Modulations-Engine (TIM2/PRNG/Wavetable) ermöglicht vermutlich die Erzeugung gerichteter Ultraschallfelder mit komplexen Audioinhalten.
